@@ -6,7 +6,7 @@
   const GAPS = [1, 3, 7, 14, 30]; // days until a correct answer comes back
   const SPEEDS = [[100, "Slow", "I reread and take notes"], [150, "Steady", "I read every line carefully"], [200, "Average", "I read at a normal pace"], [250, "Fast", "Dense text is easy for me"]];
   const blank = () => ({ setup: null, plan: [], left: [], finalStart: null, done: {}, cards: {}, hist: [], checks: {}, notes: {} });
-  const firstSetup = () => ({ exam: "2027-03-27", mins: [0, 75, 75, 75, 75, 75, 75], wpm: 150, time: "18:00", read: [1, 2, 3, 4, 5] });
+  const firstSetup = () => ({ exam: "2027-03-27", mins: [0, 75, 75, 75, 75, 75, 75], wpm: 150, read: [1, 2, 3, 4, 5] });
 
   let S = load(), draft = null, quiz = null, deck = null, view = { name: "today" }, month = null, picked = null;
 
@@ -43,7 +43,7 @@
     const r = P.build(S.setup, S.done);
     for (const p of r.plan) (kept[p.d] ||= []).push(...p.ids);
     S.plan = Object.keys(kept).sort().map(d => ({ d, ids: kept[d] }));
-    S.left = r.left; S.finalStart = r.finalStart; save();
+    S.left = r.left; S.finalStart = r.finalStart; S.planV = 2; save();
   }
   const onDay = d => (S.plan.find(p => p.d === d) || { ids: [] }).ids;
   const missed = () => S.plan.filter(p => p.d < P.today()).flatMap(p => p.ids).filter(id => !S.done[id]);
@@ -62,11 +62,12 @@
     const go = t.kind === "guide" ? `data-act="chapter" data-n="${t.ch}"` : t.kind === "quiz" ? `data-act="chapterQuiz" data-n="${t.ch}"`
       : t.kind === "test" ? `data-act="sectionTest" data-n="${t.sec}"` : id.startsWith("f-cases") ? `data-act="tab" data-v="practice"` : "";
     const long = t.min > Math.max(...S.setup.mins);
+    const ready = t.kind === "quiz" || t.kind === "guide" ? !!C.chapters[t.ch] : t.kind === "test" ? !!C.tests[t.sec] : true;
     return `<li class="task ${on ? "is-done" : ""}">
       <button class="tick" role="checkbox" aria-checked="${on}" aria-label="Mark done: ${esc(t.label)}" data-act="tick" data-id="${id}"></button>
       <div class="task-b"><span class="task-l">${esc(t.label)}</span>
-      <span class="meta">${hm(t.min)}${long ? ". Longer than your usual session, so set time aside" : ""}</span></div>
-      ${go && !on ? `<button class="btn sm" ${go}>Open</button>` : ""}</li>`;
+      <span class="meta">${hm(t.min)}${long ? ". Longer than your usual session, so set time aside" : ""}${ready ? "" : ". Not written yet"}</span></div>
+      ${go && !on && ready ? `<button class="btn sm" ${go}>Open</button>` : ""}</li>`;
   }
 
   /* ---------- views ---------- */
@@ -97,9 +98,9 @@
           <p class="meta">Based on the number of words in each chapter. Your plan uses these times.</p>
           <table><tbody>${Object.keys(C.titles).map(n => `<tr><td>${n}. ${esc(C.titles[n])}</td><td class="num-r">${hm(P.readTime(n, d.wpm))}</td></tr>`).join("")}</tbody></table></details>
       </fieldset>
-      <label class="field">Usual start time<input type="time" data-in="time" value="${esc(d.time)}"></label>
+
       <details data-keep="read"><summary>Chapters you have already read (${d.read.length})</summary>
-        <p class="meta">These get a short refresher and quiz instead of full reading time.</p>
+        <p class="meta">Your plan starts at the next chapter you have not read. Quizzes for these chapters are optional.</p>
         ${Object.keys(C.titles).map(n => `<label class="check"><input type="checkbox" data-read="${n}" ${d.read.includes(+n) ? "checked" : ""}> ${n}. ${esc(C.titles[n])}</label>`).join("")}</details>
       <p class="note ${cls}" role="status">${msg}</p>
       <div class="row"><button class="btn main" data-act="savePlan" ${okDate && active ? "" : "disabled"}>${S.setup ? "Update plan" : "Build my plan"}</button>
@@ -122,6 +123,7 @@
     const t = P.today(), map = P.byId(S.setup), ids = onDay(t), left = P.diff(t, S.setup.exam), miss = missed().length;
     const q = dueQs().length, f = dueTerms().length;
     const all = Object.keys(map), dn = all.filter(i => S.done[i]).length;
+    const opt = P.tasks(S.setup).optional, omap = Object.fromEntries(opt.map(x => [x.id, x]));
     const next = S.plan.find(p => p.d > t && p.ids.some(i => !S.done[i]));
     return `<p class="count"><strong>${left > 0 ? left : 0}</strong> ${left === 1 ? "day" : "days"} until your exam</p>
       <h1 tabindex="-1">${nice(t, { weekday: "long", month: "long", day: "numeric" })}</h1>
@@ -134,7 +136,8 @@
       ${ids.length ? `<ul class="tasks">${ids.map(i => taskRow(i, map)).join("")}</ul>` : `<p>Nothing new is planned today.${next ? ` Next session: ${nice(next.d)}.` : ""}</p>`}
       <h2>Spaced review</h2>
       ${q + f ? `<div class="row">${q ? `<button class="btn" data-act="reviewQs">${plural(q, "question")} due</button>` : ""}${f ? `<button class="btn" data-act="reviewTerms">${plural(f, "term")} due</button>` : ""}</div>`
-        : `<p class="meta">Nothing is due. Questions and terms come back here after each chapter quiz, sooner if you missed them.</p>`}`;
+        : `<p class="meta">Nothing is due. Questions and terms come back here after each chapter quiz, sooner if you missed them.</p>`}
+      ${opt.length ? `<h2>Optional</h2><p class="meta">Tests for chapters you have already read. They do not count toward your plan.</p><ul class="tasks">${opt.map(x => taskRow(x.id, omap)).join("")}</ul>` : ""}`;
   };
 
   V.plan = () => {
@@ -204,7 +207,7 @@
     return `<h1 tabindex="-1">More</h1><ul class="list">
       <li><button data-act="editPlan"><span>Change study plan<small>Exam date, days, minutes and chapters read</small></span></button></li>
       <li><button data-act="tab" data-v="check"><span>Check questions<small>${ok} of ${ids.length} approved</small></span></button></li>
-      <li><button data-act="ics"><span>Add plan to phone calendar<small>Includes a reminder 10 minutes before each session</small></span></button></li>
+      <li><button data-act="ics"><span>Add plan to phone calendar<small>Adds each day's tasks as an all-day event</small></span></button></li>
       <li><button data-act="backup"><span>Save a backup<small>Your progress is stored only on this phone</small></span></button></li>
       <li><button data-act="restore"><span>Restore a backup<small>Replaces what is on this phone</small></span></button></li></ul>
       <p class="meta">SportSci Study is an independent study aid. It is not affiliated with or endorsed by the NSCA or Human Kinetics. CPSS is a certification of the NSCA. Lessons and questions are original.</p>`;
@@ -381,8 +384,11 @@
   document.addEventListener("visibilitychange", () => { if (!document.hidden && view.name === "today") render(true); });
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
   navigator.storage?.persist?.();
-  /* Plans saved before reading speed existed. */
-  function upgrade() { if (S.setup && !S.setup.wpm) { S.setup.wpm = 150; delete S.setup.readMin; rebuild(); } }
+  /* Rebuilds plans saved by earlier versions of the app. */
+  function upgrade() {
+    if (!S.setup || S.planV === 2) return;
+    S.setup.wpm ||= 150; delete S.setup.readMin; delete S.setup.time; rebuild();
+  }
   upgrade();
   render();
 })();

@@ -17,20 +17,21 @@ window.Planner = (() => {
     return Array.from({ length: parts }, (_, k) => base + (k < total % parts ? 1 : 0));
   }
 
-  /* Every task, in study order. */
+  /* Every task, in study order. Chapters already read are left out of the schedule:
+     their quizzes, and tests for sections made up only of those chapters, are optional. */
   function tasks(setup) {
-    const main = [];
+    const main = [], optional = [];
     for (const s of C.sections) {
       for (const n of s.ch) {
         const read = setup.read.includes(n);
-        main.push({ id: `c${n}-guide`, kind: "guide", ch: n, min: 15, label: `Chapter ${n}: ${read ? "refresh with the guide" : "preview and guide"}` });
         if (!read) {
+          main.push({ id: `c${n}-guide`, kind: "guide", ch: n, min: 15, label: `Chapter ${n}: preview and guide` });
           const parts = readParts(n, setup.wpm);
           parts.forEach((min, i) => main.push({ id: `c${n}-read-${i + 1}`, kind: "read", ch: n, min, label: `Chapter ${n}: read${parts.length > 1 ? `, part ${i + 1} of ${parts.length}` : ""}` }));
         }
-        main.push({ id: `c${n}-quiz`, kind: "quiz", ch: n, min: 15, label: `Chapter ${n}: quiz` });
+        (read ? optional : main).push({ id: `c${n}-quiz`, kind: "quiz", ch: n, min: 15, label: `Chapter ${n}: quiz` });
       }
-      main.push({ id: `s${s.n}-test`, kind: "test", sec: s.n, min: 50, label: `Section ${s.n} test` });
+      (s.ch.every(n => setup.read.includes(n)) ? optional : main).push({ id: `s${s.n}-test`, kind: "test", sec: s.n, min: 50, label: `Section ${s.n} test` });
     }
     const f = (id, min, label) => ({ id: "f-" + id, kind: "final", min, label });
     const final = [
@@ -41,7 +42,7 @@ window.Planner = (() => {
       f("exam2", 165, "Practice exam 2 (timed)"), f("exam2-review", 45, "Go over practice exam 2"),
       f("weak", 45, "Work on your weakest areas"), f("light", 20, "Light review and exam-day prep")
     ];
-    return { main, final };
+    return { main, final, optional };
   }
 
   function byId(setup) {
@@ -113,10 +114,10 @@ window.Planner = (() => {
       if (!ts.length || p.d < today()) continue;
       const work = ts.reduce((a, t) => a + t.min, 0) + REVIEW;
       L.push("BEGIN:VEVENT", `UID:sss-${p.d}@sportsci-study`, `DTSTAMP:${stamp}`,
-        `DTSTART:${p.d.replace(/-/g, "")}T${setup.time.replace(":", "")}00`, `DURATION:PT${work}M`,
+        `DTSTART;VALUE=DATE:${p.d.replace(/-/g, "")}`, `DTEND;VALUE=DATE:${add(p.d, 1).replace(/-/g, "")}`, "TRANSP:TRANSPARENT",
         fold("SUMMARY:" + esc("Study: " + ts[0].label + (ts.length > 1 ? ` + ${ts.length - 1} more` : ""))),
-        fold("DESCRIPTION:" + esc(ts.map(t => `${t.label} (${t.min} min)`).join("\n") + "\nSpaced review")),
-        "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Time to study", "TRIGGER:-PT10M", "END:VALARM", "END:VEVENT");
+        fold("DESCRIPTION:" + esc(ts.map(t => `${t.label} (${t.min} min)`).join("\n") + `\nSpaced review\nAbout ${work} minutes in total`)),
+        "END:VEVENT");
     }
     L.push("END:VCALENDAR");
     return L.join("\r\n") + "\r\n";
