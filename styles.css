@@ -58,3 +58,6 @@ dl { margin: 0; } dt { font-weight: 600; } dd { margin: 0 0 8px; } .chk { border
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 44px 22px; text-align: center; min-height: 230px; } .card h1::first-letter, #gloss h2::first-letter { text-transform: uppercase; }
 dialog { border: 0; border-radius: 14px; padding: 22px; max-width: min(420px, 90vw); background: var(--card); color: var(--ink); } dialog::backdrop { background: rgb(0 0 0 / .5); } dialog h2 { margin-top: 0; }
 #toast { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 11px 18px; border-radius: 10px; width: max-content; max-width: 90vw; opacity: 0; pointer-events: none; transition: opacity .2s; } #toast.on { opacity: 1; }
+.qnav { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; margin: 8px 0; } .qnav button { min-height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font-variant-numeric: tabular-nums; } .qnav .has { background: var(--tint); border-color: var(--brand); } .qnav .mk { font-weight: 800; } .qnav [aria-current] { outline: 3px solid var(--brand); }
+#clock { font-variant-numeric: tabular-nums; font-weight: 600; }
+table + p { margin-top: 16px; }

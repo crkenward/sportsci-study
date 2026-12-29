@@ -3,9 +3,11 @@
   const $ = s => document.querySelector(s), main = $("#main");
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const EXAM_SECS = 165 * 60; // same time as the real exam
+  const LEVELS = { R: "Recall", A: "Application", N: "Analysis" };
   const GAPS = [1, 3, 7, 14, 30]; // days until a correct answer comes back
   const SPEEDS = [[100, "Slow", "I reread and take notes"], [150, "Steady", "I read every line carefully"], [200, "Average", "I read at a normal pace"], [250, "Fast", "Dense text is easy for me"]];
-  const blank = () => ({ setup: null, plan: [], left: [], finalStart: null, done: {}, cards: {}, hist: [], checks: {}, notes: {} });
+  const blank = () => ({ setup: null, plan: [], left: [], finalStart: null, done: {}, cards: {}, hist: [], checks: {}, notes: {}, exams: {} });
   const firstSetup = () => ({ exam: "", mins: [0, 75, 75, 75, 75, 75, 75], wpm: 150, read: [] });
 
   let S = load(), draft = null, quiz = null, deck = null, view = { name: "today" }, month = null, picked = null;
@@ -26,6 +28,10 @@
   for (const n in C.chapters) C.chapters[n].quiz.forEach(q => bank[q.id] = { ...q, ch: +n });
   for (const n in C.tests) C.tests[n].quiz.forEach(q => bank[q.id] = { ...q, sec: +n });
   C.cases.forEach(c => c.qs.forEach(q => bank[q.id] = { ...q, cs: c }));
+  for (const n in C.exams) {
+    C.exams[n].quiz.forEach(q => bank[q.id] = { ...q, exam: +n });
+    C.exams[n].cases.forEach(c => c.qs.forEach(q => bank[q.id] = { ...q, exam: +n, cs: c }));
+  }
   const termKey = (n, t) => `t:${n}:${t}`;
   const dueQs = () => Object.keys(S.cards).filter(k => bank[k] && !bank[k].cs && S.cards[k].due <= P.today());
   const dueTerms = () => Object.keys(S.cards).filter(k => { const [t, n, w] = k.split(":"); return t === "t" && C.chapters[n]?.terms[w] && S.cards[k].due <= P.today(); });
@@ -58,9 +64,9 @@
 
   function taskRow(id, map) {
     const t = map[id]; if (!t) return "";
-    const on = !!S.done[id];
+    const on = !!S.done[id], ex = id.match(/^f-exam(\d)(-review)?$/);
     const go = t.kind === "guide" ? `data-act="chapter" data-n="${t.ch}"` : t.kind === "quiz" ? `data-act="chapterQuiz" data-n="${t.ch}"`
-      : t.kind === "test" ? `data-act="sectionTest" data-n="${t.sec}"` : id.startsWith("f-cases") ? `data-act="tab" data-v="practice"` : "";
+      : t.kind === "test" ? `data-act="sectionTest" data-n="${t.sec}"` : ex ? (ex[2] ? (S.exams[ex[1]] ? `data-act="examReview" data-n="${ex[1]}"` : "") : `data-act="exam" data-n="${ex[1]}"`) : id.startsWith("f-cases") ? `data-act="tab" data-v="practice"` : "";
     const long = t.min > Math.max(...S.setup.mins);
     const ready = t.kind === "quiz" || t.kind === "guide" ? !!C.chapters[t.ch] : t.kind === "test" ? !!C.tests[t.sec] : true;
     return `<li class="task ${on ? "is-done" : ""}">
@@ -193,7 +199,9 @@
       const ready = !!C.tests[s.n], h = S.hist.filter(x => x.id === "s" + s.n).pop();
       return `<li><button data-act="sectionTest" data-n="${s.n}" ${ready ? "" : "disabled"}><span>Section ${s.n}: ${esc(s.name)}<small>${ready ? (h ? `Last score: ${h.right} of ${h.total}` : "Ready") : "Opens when its chapters are written"}</small></span></button></li>`;
     }).join("")}</ul>
-    <h2>Full practice exams</h2><p>Two timed exams will match the real format: 115 questions in 2 hours 45 minutes. They are not written yet.</p>
+    <h2>Full practice exams</h2><p>Each has 115 questions and a time limit of 2 hours 45 minutes, like the real exam. They are harder than the chapter quizzes, so save them for the last weeks before your exam.</p>
+    <ul class="list">${Object.keys(C.exams).map(n => { const h = S.hist.filter(x => x.id === "x" + n).pop();
+      return `<li><button data-act="exam" data-n="${n}"><span>Practice exam ${n}<small>${h ? `Last score: ${h.right} of ${h.total}` : "115 questions, 2 h 45 min"}</small></span></button></li>${S.exams[n] ? `<li><button data-act="examReview" data-n="${n}"><span>Go over practice exam ${n}<small>Your last answers, with explanations</small></span></button></li>` : ""}`; }).join("")}</ul>
     ${domainTable()}`;
 
   function domainTable() {
@@ -217,10 +225,14 @@
   V.check = () => `<button class="back" data-act="tab" data-v="more">More</button><h1 tabindex="-1">Check questions</h1>
     <p>Approve each question, or mark what needs fixing. Then send your notes so the questions can be corrected.</p>
     <button class="btn" data-act="sendNotes">Send my notes</button>
-    ${Object.values(bank).map(q => { const k = S.checks[q.id] || {}; return `<article class="chk"><p class="meta">${q.cs ? "Case: " + esc(q.cs.title) : (q.sec ? `Section ${q.sec} test, chapter ${q.ch}` : "Chapter " + q.ch)}, outline ${q.d}</p><p><strong>${esc(q.q)}</strong></p>
+    ${Object.values(bank).map(q => { const k = S.checks[q.id] || {}; return `<article class="chk"><p class="meta">${q.exam ? `Practice exam ${q.exam}, ${LEVELS[q.l].toLowerCase()}, ` : ""}${q.cs ? "Case: " + esc(q.cs.title) : (q.sec ? `Section ${q.sec} test, chapter ${q.ch}` : "Chapter " + q.ch)}, outline ${q.d}</p><p><strong>${esc(q.q)}</strong></p>${qTable(q)}
       <ol type="A">${q.o.map((o, i) => `<li class="${i === q.a ? "right" : ""}">${esc(o)}${i === q.a ? " (correct)" : ""}</li>`).join("")}</ol><p>${esc(q.why)}</p>
       <div class="row"><button class="btn sm" aria-pressed="${k.s === "ok"}" data-act="chk" data-id="${q.id}" data-s="ok">Approve</button><button class="btn sm" aria-pressed="${k.s === "fix"}" data-act="chk" data-id="${q.id}" data-s="fix">Needs a fix</button></div>
       <label class="field">Note<textarea rows="2" data-chk="${q.id}">${esc(k.note)}</textarea></label></article>`; }).join("")}`;
+
+  const qTable = q => q.t ? `<div class="scroll"><table class="guide-t"><thead><tr>${q.t.head.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${q.t.rows.map(r => `<tr>${r.map(x => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : "";
+  const clock = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+  const secsLeft = () => (quiz.end - Date.now()) / 1000;
 
   function caseHtml(c) {
     return `<dl>${c.info.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
@@ -229,24 +241,32 @@
 
   V.quiz = () => {
     const z = quiz, it = z.items[z.i], q = it.q, seen = it.pick != null, show = z.now && seen, cs = q.cs, first = cs && z.items.findIndex(x => x.q.cs === cs) === z.i;
-    return `<div class="qtop"><button class="back" data-act="quit">Save and exit</button><span>${z.i + 1} of ${z.items.length}</span></div>
+    return `<div class="qtop"><button class="back" data-act="quit">Save and exit</button><span>${z.exam ? `<span id="clock" aria-label="Time left">${clock(secsLeft())}</span> left, ` : ""}${z.i + 1} of ${z.items.length}</span></div>
       <div class="bar"><i style="width:${100 * (z.i + 1) / z.items.length}%"></i></div>
       ${cs ? `<details class="case" data-keep="case" ${first && !seen ? "open" : ""}><summary>Case: ${esc(cs.title)}</summary>${caseHtml(cs)}</details>` : ""}
-      <h1 class="stem" tabindex="-1">${esc(q.q)}</h1>
+      <h1 class="stem" tabindex="-1">${esc(q.q)}</h1>${qTable(q)}
       <div class="opts">${it.order.map((k, j) => `<button class="opt ${show && k === q.a ? "right" : ""} ${show && k === it.pick && k !== q.a ? "wrong" : ""}" aria-pressed="${k === it.pick}" data-act="answer" data-k="${k}" ${show ? "disabled" : ""}><b>${"ABC"[j]}</b><span>${esc(q.o[k])}</span></button>`).join("")}</div>
       ${show ? `<div class="why" role="status"><strong>${it.pick === q.a ? "Correct." : "Not quite."}</strong> ${esc(q.why)}</div>` : ""}
       ${S.checks[q.id]?.s === "ok" ? "" : `<p class="meta">Draft question, not yet approved</p>`}
-      <div class="row">${!z.now && z.i ? `<button class="btn" data-act="prev">Previous</button>` : ""}<button class="btn main" data-act="next" ${seen ? "" : "disabled"}>${z.i + 1 < z.items.length ? "Next" : "See results"}</button></div>`;
+      <div class="row">${!z.now && z.i ? `<button class="btn" data-act="prev">Previous</button>` : ""}<button class="btn main" data-act="next" ${seen || z.exam ? "" : "disabled"}>${z.i + 1 < z.items.length ? "Next" : z.exam ? "Finish exam" : "See results"}</button>${z.exam ? `<button class="btn" aria-pressed="${!!it.mark}" data-act="mark">${it.mark ? "Marked" : "Mark for later"}</button>` : ""}</div>
+      ${z.exam ? `<details data-keep="nav"><summary>All questions: ${z.items.filter(x => x.pick != null).length} answered, ${z.items.filter(x => x.mark).length} marked</summary><div class="qnav">${z.items.map((x, i) => `<button class="${x.pick != null ? "has" : ""} ${x.mark ? "mk" : ""}" ${i === z.i ? `aria-current="true"` : ""} data-act="jump" data-i="${i}" aria-label="Question ${i + 1}, ${x.pick != null ? "answered" : "not answered"}${x.mark ? ", marked" : ""}">${i + 1}${x.mark ? "*" : ""}</button>`).join("")}</div><p class="meta">Filled means answered. A star means marked.</p><button class="btn" data-act="finishExam">Finish exam</button></details>` : ""}`;
   };
 
   V.result = () => {
     const z = quiz, right = z.items.filter(x => x.pick === x.q.a).length, pct = Math.round(100 * right / z.items.length), chs = [...new Set(z.items.map(x => x.q.ch))].filter(Boolean).sort((a, b) => a - b);
     return `<h1 tabindex="-1">${esc(z.title)}</h1><p class="score"><strong>${right} of ${z.items.length}</strong> correct (${pct}%)</p>
-      <p>${pct >= 80 ? "Good work. These will come back at longer intervals so they stick." : "Look over the ones you missed, then reread those parts of the guide. They will come back tomorrow."}${z.items.some(x => x.q.cs) ? " Case questions are not part of spaced review." : ""}</p>
-      ${chs.length > 1 ? `<h2>By chapter</h2><table><tbody>${chs.map(n => { const a = z.items.filter(x => x.q.ch === n), r = a.filter(x => x.pick === x.q.a).length; return `<tr><td>${n}. ${esc(C.titles[n])}</td><td class="num-r">${r} of ${a.length}</td><td class="num-r">${r / a.length < 0.7 ? `<button class="btn sm" data-act="chapter" data-n="${n}">Review</button>` : ""}</td></tr>`; }).join("")}</tbody></table>` : ""}
-      <h2>Answers</h2>${z.items.map(x => `<details class="ans" ${x.pick === x.q.a ? "" : "open"}><summary>${x.pick === x.q.a ? "Correct" : "Missed"}: ${esc(x.q.q)}</summary>${x.pick === x.q.a ? "" : `<p>You chose: ${esc(x.q.o[x.pick])}</p>`}<p><strong>Answer: ${esc(x.q.o[x.q.a])}</strong></p><p>${esc(x.q.why)}</p></details>`).join("")}
+      ${z.exam ? examSummary(z) : ""}
+      <p>${z.exam ? "Questions you missed come back in spaced review, starting tomorrow. Case questions do not. This is a percentage, not the scaled score that the NSCA reports, so it cannot tell you whether you would pass." : pct >= 80 ? "Good work. These will come back at longer intervals so they stick." : "Look over the ones you missed, then reread those parts of the guide. They will come back tomorrow."}${!z.exam && z.items.some(x => x.q.cs) ? " Case questions are not part of spaced review." : ""}</p>
+      ${chs.length > 1 ? `<h2>By chapter</h2>${z.exam ? `<p class="meta">Most chapters have only a few questions here, so treat these as hints.</p>` : ""}<table><tbody>${chs.map(n => { const a = z.items.filter(x => x.q.ch === n), r = a.filter(x => x.pick === x.q.a).length; return `<tr><td>${n}. ${esc(C.titles[n])}</td><td class="num-r">${r} of ${a.length}</td><td class="num-r">${r / a.length < 0.7 ? `<button class="btn sm" data-act="chapter" data-n="${n}">Review</button>` : ""}</td></tr>`; }).join("")}</tbody></table>` : ""}
+      <h2>Answers</h2>${z.items.map(x => `<details class="ans" ${x.pick === x.q.a ? "" : "open"}><summary>${x.pick === x.q.a ? "Correct" : "Missed"}: ${esc(x.q.q)}</summary>${qTable(x.q)}${z.exam && x.q.cs ? `<details><summary>Show the case</summary>${caseHtml(x.q.cs)}</details>` : ""}${x.pick === x.q.a ? "" : `<p>${x.pick == null ? "You did not answer." : `You chose: ${esc(x.q.o[x.pick])}`}</p>`}<p><strong>Answer: ${esc(x.q.o[x.q.a])}</strong></p><p>${esc(x.q.why)}</p></details>`).join("")}
       <button class="btn main" data-act="tab" data-v="today">Done</button>`;
   };
+
+  function examSummary(z) {
+    const rows = (keys, name, of) => keys.map(k => { const a = z.items.filter(x => of(x.q) === k), r = a.filter(x => x.pick === x.q.a).length; return `<tr><td>${name(k)}</td><td class="num-r">${r} of ${a.length}</td><td class="num-r">${Math.round(100 * r / a.length)}%</td></tr>`; }).join("");
+    return `<h2>By exam domain</h2><table><tbody>${rows(["1", "2", "3", "4"], k => C.domains[k].name, q => q.d[0])}</tbody></table>
+      <h2>By type of thinking</h2><table><tbody>${rows(["R", "A", "N"], k => ({ R: "Recall: know a fact", A: "Application: use it in a situation", N: "Analysis: weigh several facts" })[k], q => q.l)}</tbody></table>`;
+  }
 
   V.cards = () => {
     const d = deck; if (!d.keys.length) return `<h1 tabindex="-1">Terms finished</h1><button class="btn main" data-act="tab" data-v="today">Done</button>`;
@@ -273,10 +293,17 @@
   function start(title, id, qs, opt = {}) {
     if (S.live?.items.some(x => x.pick != null) && !confirm(`Starting this will discard your unfinished quiz: ${S.live.title}. Continue?`)) return;
     quiz = { title, id, now: true, i: 0, ...opt, items: qs.map(q => ({ q: bank[q.id], pick: null, order: shuffle([0, 1, 2]) })) };
+    if (quiz.exam) quiz.end = Date.now() + EXAM_SECS * 1000;
     keepLive(); go("quiz");
   }
   /* The quiz in progress is saved after every answer, so closing the app loses nothing. */
-  function keepLive() { S.live = { ...quiz, items: quiz.items.map(x => ({ id: x.q.id, pick: x.pick, order: x.order })) }; save(); }
+  function keepLive() { S.live = { ...quiz, ...(quiz.exam ? { left: secsLeft() } : {}), items: quiz.items.map(x => ({ id: x.q.id, pick: x.pick, order: x.order, mark: x.mark })) }; save(); }
+  /* The exam clock runs while the exam is open and stops after Save and exit. */
+  setInterval(() => {
+    if (view.name !== "quiz" || !quiz?.exam) return;
+    const s = secsLeft(); if (s <= 0) { endQuiz(); return toast("Time is up. Your exam was scored."); }
+    const c = $("#clock"); if (c) c.textContent = clock(s);
+  }, 1000);
   async function share(name, type, text) {
     const file = new File([text], name, { type });
     if (/iPhone|iPad|Android/i.test(navigator.userAgent) && navigator.canShare?.({ files: [file] })) {
@@ -290,10 +317,11 @@
     z.items.forEach(x => {
       const ok = x.pick === x.q.a, d = x.q.d[0];
       dom[d] ||= [0, 0]; dom[d][1]++; if (ok) dom[d][0]++;
-      if (!x.q.cs) grade(x.q.id, ok);
+      if (!x.q.cs && !(z.exam && ok)) grade(x.q.id, ok); // correct exam answers would flood the review
     });
     S.hist.push({ id: z.id, d: P.today(), right: z.items.filter(x => x.pick === x.q.a).length, total: z.items.length, dom });
     if (z.ch) Object.keys(C.chapters[z.ch].terms).forEach(t => { S.cards[termKey(z.ch, t)] ||= { box: 0, due: P.add(P.today(), 1) }; });
+    if (z.exam) S.exams[z.exam] = z.items.map(x => [x.q.id, x.pick]);
     if (z.task) finish(z.task);
     S.live = null;
     save(); go("result");
@@ -326,6 +354,25 @@
       const cases = C.cases.filter(c => c.sec === s.n).flatMap(c => c.qs);
       start(`Section ${s.n} test`, "s" + s.n, [...shuffle([...t.quiz, ...old]), ...cases], { now: false, task: `s${s.n}-test` });
     },
+    exam: d => {
+      const n = +d.n, e = C.exams[n];
+      if (S.live?.exam === n) return A.resume();
+      if (!confirm(`Practice exam ${n}: 115 questions in 2 hours 45 minutes. The clock starts now and stops only if you save and exit. Start?`)) return;
+      const qs = shuffle(e.quiz), cs = shuffle(e.cases), gap = Math.ceil(qs.length / (cs.length + 1)), out = [];
+      for (let i = 0; i <= cs.length; i++) out.push(...qs.slice(i * gap, (i + 1) * gap), ...(cs[i]?.qs || []));
+      start(`Practice exam ${n}`, "x" + n, out, { now: false, exam: n, task: `f-exam${n}` });
+    },
+    examReview: d => {
+      const items = (S.exams[d.n] || []).filter(([id]) => bank[id]).map(([id, pick]) => ({ q: bank[id], pick }));
+      if (!items.length) return toast("Take the exam first");
+      quiz = { title: `Practice exam ${d.n}`, exam: +d.n, items }; go("result");
+    },
+    mark: () => { const x = quiz.items[quiz.i]; x.mark = !x.mark; keepLive(); render(true); },
+    jump: d => { quiz.i = +d.i; keepLive(); render(); },
+    finishExam: () => {
+      const n = quiz.items.filter(x => x.pick == null).length;
+      if (confirm(n ? `${plural(n, "question")} not answered. Unanswered questions count as wrong. Finish anyway?` : "Finish the exam and see your score?")) endQuiz();
+    },
     case: d => { const c = C.cases.find(x => x.id === d.id); start(c.title, c.id, c.qs, { now: false }); },
     reviewQs: () => start("Spaced review", "review", shuffle(dueQs()).slice(0, 10).map(k => bank[k])),
     reviewTerms: () => { deck = { keys: shuffle(dueTerms()).slice(0, 15), from: "today" }; go("cards"); },
@@ -343,12 +390,12 @@
     resume: () => {
       const items = S.live.items.map(x => ({ ...x, q: bank[x.id] }));
       if (items.some(x => !x.q)) { S.live = null; save(); render(); return toast("That quiz was updated, so please start it again"); }
-      quiz = { ...S.live, items }; go("quiz");
+      quiz = { ...S.live, items }; if (quiz.exam) quiz.end = Date.now() + S.live.left * 1000; go("quiz");
     },
     dropLive: () => { if (confirm("Discard this unfinished quiz?")) { S.live = null; save(); render(); } },
     prev: () => { quiz.i--; keepLive(); render(); },
-    next: () => { if (quiz.i + 1 < quiz.items.length) { quiz.i++; keepLive(); render(); } else endQuiz(); },
-    quit: () => { if (!quiz.items.some(x => x.pick != null)) { S.live = null; save(); } else toast("Saved. You can continue from the Today tab."); go("today"); },
+    next: () => { if (quiz.i + 1 < quiz.items.length) { quiz.i++; keepLive(); render(); } else quiz.exam ? A.finishExam() : endQuiz(); },
+    quit: () => { if (!quiz.items.some(x => x.pick != null)) { S.live = null; save(); } else { keepLive(); toast(quiz.exam ? "Saved, and the clock has stopped. Continue from the Today tab." : "Saved. You can continue from the Today tab."); } go("today"); },
     chk: d => { const k = S.checks[d.id] ||= {}; k.s = k.s === d.s ? null : d.s; save(); render(true); },
     sendNotes: () => {
       const rows = Object.entries(S.checks).filter(([id, k]) => bank[id] && (k.s === "fix" || k.note)).map(([id, k]) => `${id} [${k.s === "fix" ? "needs a fix" : k.s === "ok" ? "approved" : "note"}]: ${k.note || "no note"}`);
@@ -382,7 +429,7 @@
       S = { ...blank(), ...x }; upgrade(); save(); go("today"); toast("Backup restored");
     } catch { toast("That file is not a study backup"); }
   });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && view.name === "today") render(true); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && view.name === "quiz" && quiz?.exam) keepLive(); if (!document.hidden && view.name === "today") render(true); });
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
   navigator.storage?.persist?.();
   /* Rebuilds plans saved by earlier versions of the app. */
