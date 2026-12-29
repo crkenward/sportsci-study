@@ -6,7 +6,7 @@
   const GAPS = [1, 3, 7, 14, 30]; // days until a correct answer comes back
   const SPEEDS = [[100, "Slow", "I reread and take notes"], [150, "Steady", "I read every line carefully"], [200, "Average", "I read at a normal pace"], [250, "Fast", "Dense text is easy for me"]];
   const blank = () => ({ setup: null, plan: [], left: [], finalStart: null, done: {}, cards: {}, hist: [], checks: {}, notes: {} });
-  const firstSetup = () => ({ exam: "2027-03-27", mins: [0, 75, 75, 75, 75, 75, 75], wpm: 150, read: [1, 2, 3, 4, 5] });
+  const firstSetup = () => ({ exam: "", mins: [0, 75, 75, 75, 75, 75, 75], wpm: 150, read: [] });
 
   let S = load(), draft = null, quiz = null, deck = null, view = { name: "today" }, month = null, picked = null;
 
@@ -74,15 +74,16 @@
   const V = {};
 
   V.setup = () => {
-    const d = draft, r = P.build(d, S.done), active = d.mins.some(Boolean), okDate = d.exam > P.today();
+    const d = draft, active = d.mins.some(Boolean), okDate = d.exam > P.today(), r = okDate && active ? P.build(d, S.done) : null;
     let msg, cls = "ok";
-    if (!okDate) { msg = "Choose an exam date in the future."; cls = "warn"; }
+    if (!okDate) { msg = d.exam ? "Choose an exam date in the future." : "Choose your exam date to see if this plan fits."; cls = "warn"; }
     else if (!active) { msg = "Choose at least one study day."; cls = "warn"; }
     else if (r.left.length) {
       const x = P.extraNeeded(d, S.done); cls = "warn";
       msg = `This is too tight: ${plural(r.left.length, "task")} will not fit before your exam. ` + (x ? `Adding ${x} minutes to each study day would fix it.` : "Add more study days.");
     } else msg = `This fits. New chapters finish by ${nice(P.add(r.finalStart, -1))}, leaving ${plural(P.diff(r.finalStart, d.exam), "day")} for review and practice exams.`;
     return `<h1 tabindex="-1">${S.setup ? "Change your plan" : "Set up your study plan"}</h1>
+      ${S.setup ? "" : `<p class="meta">Your plan and progress are saved only on this device. Nobody else can see or change them.</p>`}
       <label class="field">Exam date<input type="date" data-in="exam" value="${esc(d.exam)}" min="${P.add(P.today(), 1)}"></label>
       <fieldset><legend>Study days and minutes</legend>
       ${[1, 2, 3, 4, 5, 6, 0].map(i => `<div class="dayrow">
