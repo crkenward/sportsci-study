@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b5c4b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SportSci">
+<title>SportSci Study</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main id="main"></main>
+<nav id="tabs" aria-label="Main">
+  <button data-act="tab" data-v="today">Today</button>
+  <button data-act="tab" data-v="plan">Plan</button>
+  <button data-act="tab" data-v="learn">Learn</button>
+  <button data-act="tab" data-v="practice">Practice</button>
+  <button data-act="tab" data-v="more">More</button>
+</nav>
+<dialog id="gloss"><h2></h2><p></p><form method="dialog"><button class="btn main">Close</button></form></dialog>
+<input id="file" type="file" accept=".json,application/json" hidden>
+<div id="toast" role="status"></div>
+<script src="content.js"></script>
+<script src="section1.js"></script>
+<script src="planner.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
