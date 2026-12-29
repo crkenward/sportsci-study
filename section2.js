@@ -357,7 +357,7 @@ window.CONTENT.cases.push({
   },
   qs: [
     { id: "s2case-1", ch: 6, d: "1E", q: "Which test best separated starters from nonstarters?",
-      o: ["10 m sprint", "jump height", "30-15 test final speed"], a: 2,
+      o: ["10 m sprint", "countermovement jump height", "30-15 test final speed"], a: 2,
       why: "The 30-15 test had by far the largest effect size (1.46). The sprint and jump showed only small differences." },
     { id: "s2case-2", ch: 6, d: "3D", q: "Which test was the most reliable between sessions?",
       o: ["10 m sprint", "jump height", "30-15 test final speed"], a: 0,
